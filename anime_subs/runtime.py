@@ -97,7 +97,7 @@ def _warn_chardet_missing() -> None:
 # Constants and Configuration
 # ----------------------------------------
 APP_NAME = "Anime Subs Customizer"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.2.2"
 IS_WINDOWS = sys.platform.startswith("win")
 START_MINIMIZED = "--minimized" in sys.argv
 
