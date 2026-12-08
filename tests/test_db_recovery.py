@@ -90,6 +90,25 @@ class CorruptIndexTests(unittest.TestCase):
         self.assertEqual((row["status"], row["skipped_font"]),
                          (FileStatus.PROCESSED.value, None))
 
+    def test_skip_never_overwrites_a_file_with_history(self):
+        # Apply to library with a font that can't render a styled, restored or
+        # foreign file must leave its status alone, as 1.2.0 did: those
+        # statuses guard the backup rules and Watch's hands-off decisions.
+        db_mod.DatabaseManager.init_db()
+        sub = self.dir / "Show - 01.ass"
+        sub.write_bytes(b"[Script Info]\r\n")
+        for status in (FileStatus.PROCESSED, FileStatus.RESTORED, FileStatus.FOREIGN):
+            db_mod.DatabaseManager.set_status(sub, status)
+            before = db_mod.DatabaseManager.get_monitored_files()[str(sub)]
+            db_mod.DatabaseManager.mark_unsupported(sub, 1.5, "Arabic Only")
+            self.assertEqual(db_mod.DatabaseManager.get_monitored_files()[str(sub)], before)
+        # An earlier skip for another font is replaced.
+        db_mod.DatabaseManager.mark_unsupported(self.dir / "Show - 02.ass", 1.5, "Font A")
+        db_mod.DatabaseManager.mark_unsupported(self.dir / "Show - 02.ass", 2.5, "Font B")
+        row = db_mod.DatabaseManager.get_monitored_files()[str(self.dir / "Show - 02.ass")]
+        self.assertEqual((row["status"], row["skipped_font"], row["last_modified"]),
+                         (FileStatus.UNSUPPORTED.value, "Font B", 2.5))
+
 
 if __name__ == "__main__":
     unittest.main()

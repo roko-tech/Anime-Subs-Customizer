@@ -392,13 +392,23 @@ class DatabaseManager:
     def mark_unsupported(file_path: Path, last_modified: float, font: str) -> bool:
         """Record that `file_path` was left untouched because `font` can't
         render it, at the mtime it had when it was read (a file replaced since
-        then doesn't match, so it is checked again)."""
+        then doesn't match, so it is checked again).
+
+        A file the app styled, restored or left to another program keeps that
+        status: it guards the backup rules and Watch's hands-off decisions, so
+        only a new, indexed or earlier-skipped file is marked."""
         with get_db_connection() as conn:
             conn.cursor().execute(
-                "INSERT OR REPLACE INTO monitored_files "
-                "(file_path, last_modified, status, skipped_font) "
-                "VALUES (?, ?, ?, ?)",
-                (str(file_path), last_modified, FileStatus.UNSUPPORTED.value, font),
+                "INSERT INTO monitored_files "
+                "(file_path, last_modified, status, content_hash, skipped_font) "
+                "VALUES (?, ?, ?, NULL, ?) "
+                "ON CONFLICT(file_path) DO UPDATE SET "
+                "last_modified = excluded.last_modified, status = excluded.status, "
+                "content_hash = NULL, skipped_font = excluded.skipped_font "
+                "WHERE monitored_files.status NOT IN (?, ?, ?)",
+                (str(file_path), last_modified, FileStatus.UNSUPPORTED.value, font,
+                 FileStatus.PROCESSED.value, FileStatus.RESTORED.value,
+                 FileStatus.FOREIGN.value),
             )
         return True
 

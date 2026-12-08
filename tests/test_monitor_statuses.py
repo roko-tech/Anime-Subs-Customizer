@@ -66,6 +66,10 @@ class MemoryDB:
         return True
 
     def mark_unsupported(self, path, last_modified, font):
+        history = {FileStatus.PROCESSED.value, FileStatus.RESTORED.value,
+                   FileStatus.FOREIGN.value}
+        if self.rows.get(str(path), {}).get("status") in history:
+            return True  # like the real index: a file with history keeps its status
         self.rows[str(path)] = {"last_modified": last_modified,
                                 "status": FileStatus.UNSUPPORTED.value,
                                 "content_hash": None, "skipped_font": font}
@@ -284,6 +288,22 @@ class FontSkipRememberedTests(_Base):
         calls = []
         self._tick(a, calls)
         self.assertEqual(calls, [self.files[0].name])
+
+    def test_restored_file_stays_protected_after_an_apply_that_skips_it(self):
+        a = Copy(str(self.lib), "Arial", "80FFFF")
+        a.tick()
+        target = self.files[0]
+        FileProcessor.restore_backups([(target.parent / "Original Subs" / target.name, target)])
+        a.db.set_status(target, FileStatus.RESTORED)
+        # Apply to library with a font that can't render the file: skipped...
+        with patch.object(ass_editor, "DatabaseManager", a.db), \
+                patch.object(FontSupport, "supports_latin", return_value=False):
+            self.assertFalse(FileProcessor.apply_changes(target, "Arabic Only", "80FFFF"))
+        self.assertEqual(a.db.rows[str(target)]["status"], FileStatus.RESTORED.value)
+        # ...and Watch, with a font that can, still leaves the restored file alone.
+        a.cfg = AppConfig(font="Segoe UI", color="80FFFF")
+        a.tick()
+        self.assertEqual(target.read_bytes(), SAMPLE)
 
 
 class RepeatedIssueTests(unittest.TestCase):

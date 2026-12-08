@@ -4,6 +4,14 @@ All notable changes to Anime Subs Customizer are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Fixed
+
+- *Apply to library* with a font that can't show a file no longer clears that
+  file's styled, restored or "changed by another program" mark, so Watch keeps
+  leaving restored files alone afterwards (a regression in 1.2.1).
+
 ## 1.2.1 - 2026-12-08
 
 ### Fixed
