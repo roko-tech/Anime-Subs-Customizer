@@ -4,7 +4,19 @@ All notable changes to Anime Subs Customizer are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
 project uses [Semantic Versioning](https://semver.org/).
 
-## 1.2.0 - Unreleased
+## 1.2.1 - 2026-12-08
+
+### Fixed
+
+- **Watch no longer re-reads skipped subtitles every time it starts.** When your
+  font can't show a subtitle's language (for example English subtitles with an
+  Arabic-only font), the file is left as it is, as before. That decision is now
+  remembered together with the font, so Watch no longer opens, checks and logs
+  every such file again at each start. A file is checked again when it changes
+  or when Watch starts with a different font, and *Apply to library* still
+  checks every file. ([#9](https://github.com/roko-tech/Anime-Subs-Customizer/issues/9))
+
+## 1.2.0 - 2026-10-13
 
 The first public release. Anime Subs Customizer now installs like any other
 Windows app, and no Python is needed.

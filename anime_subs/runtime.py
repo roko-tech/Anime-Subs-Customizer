@@ -97,7 +97,7 @@ def _warn_chardet_missing() -> None:
 # Constants and Configuration
 # ----------------------------------------
 APP_NAME = "Anime Subs Customizer"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 IS_WINDOWS = sys.platform.startswith("win")
 START_MINIMIZED = "--minimized" in sys.argv
 
@@ -233,6 +233,10 @@ class FileStatus(Enum):
     # Changed by another program into styled output with other settings: left
     # alone (no tug-of-war) until its content changes again (ADR-007).
     FOREIGN = "foreign"
+    # Left untouched because the chosen font can't render its script. The
+    # index keeps that font, so Watch checks the file again only when the file
+    # or the font changes (#9). Not "settled": no backup was taken.
+    UNSUPPORTED = "unsupported"
 
 
 class ASSStyleFields:

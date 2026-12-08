@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
 
 from anime_subs import ass_editor, monitor  # noqa: E402
 from anime_subs.ass_editor import FileProcessor  # noqa: E402
+from anime_subs.fonts import FontSupport  # noqa: E402
 from anime_subs.runtime import AppConfig, FileStatus, IssueTracker, file_hash  # noqa: E402
 
 SAMPLE = (
@@ -62,6 +63,12 @@ class MemoryDB:
 
     def add_file(self, path):
         self._row(path, FileStatus.PROCESSED.value)
+        return True
+
+    def mark_unsupported(self, path, last_modified, font):
+        self.rows[str(path)] = {"last_modified": last_modified,
+                                "status": FileStatus.UNSUPPORTED.value,
+                                "content_hash": None, "skipped_font": font}
         return True
 
     def was_processed(self, path):
@@ -224,6 +231,59 @@ class TransientFailureRetryTests(_Base):
             with patch.object(monitor.time, "monotonic", return_value=time.monotonic() + 3600):
                 self._tick(a, failed)
         self.assertEqual(calls.count("Broken.ass"), 1)
+
+
+class FontSkipRememberedTests(_Base):
+    """#9: a file left untouched because the chosen font can't render its
+    script (English subtitles under an Arabic-only font) was remembered only in
+    memory, so every start of Watch re-read, re-parsed and re-logged it. The
+    decision is now kept in the index together with the font it was made for."""
+
+    def _tick(self, copy, calls):
+        real = FileProcessor.apply_changes
+
+        def spy(path, *args, **kwargs):
+            calls.append(Path(path).name)
+            return real(path, *args, **kwargs)
+
+        # Copy.tick passes a fresh failed_ass each time, like a restart.
+        with patch.object(FileProcessor, "apply_changes", side_effect=spy), \
+                patch.object(FontSupport, "supports_latin", return_value=False):
+            copy.tick()
+
+    def test_skip_is_remembered_across_restarts(self):
+        a = Copy(str(self.lib), "Arabic Only", "80FFFF")
+        calls = []
+        self._tick(a, calls)
+        self.assertEqual(len(calls), 3)
+        for p in self.files:
+            self.assertEqual(p.read_bytes(), SAMPLE, "left untouched")
+            row = a.db.rows[str(p)]
+            self.assertEqual(row["status"], FileStatus.UNSUPPORTED.value)
+            self.assertEqual(row["skipped_font"], "Arabic Only")
+        calls.clear()
+        for _ in range(3):
+            self._tick(a, calls)
+        self.assertEqual(calls, [], "a remembered skip is not re-read")
+        self.assertEqual(a.state.writes, 0)
+
+    def test_a_different_font_checks_again(self):
+        a = Copy(str(self.lib), "Arabic Only", "80FFFF")
+        self._tick(a, [])
+        a.cfg = AppConfig(font="Another Arabic Font", color="80FFFF")
+        calls = []
+        self._tick(a, calls)
+        self.assertEqual(sorted(calls), [p.name for p in self.files])
+
+    def test_a_changed_file_is_checked_again(self):
+        a = Copy(str(self.lib), "Arabic Only", "80FFFF")
+        self._tick(a, [])
+        self.files[0].write_bytes(SAMPLE.replace(b"Hello there", b"Hello again"))
+        old = time.time() - 1800
+        os.utime(self.files[0], (old, old))
+        calls = []
+        self._tick(a, calls)
+        self.assertEqual(calls, [self.files[0].name])
 
 
 class RepeatedIssueTests(unittest.TestCase):

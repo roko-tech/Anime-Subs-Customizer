@@ -306,6 +306,15 @@ class FolderMonitor:
                 settled = status in _SETTLED_STATUSES
                 if meta and settled and last_mod == meta["last_modified"]:
                     continue
+                # Left untouched for this font and unchanged since: the font
+                # still can't render it (#9). Another font checks it again.
+                if (
+                    meta
+                    and status == FileStatus.UNSUPPORTED.value
+                    and meta.get("skipped_font") == font
+                    and last_mod == meta["last_modified"]
+                ):
+                    continue
 
                 # Skip a file that already failed at this exact mtime so we don't
                 # re-read/re-parse/re-error it every tick. It retries automatically

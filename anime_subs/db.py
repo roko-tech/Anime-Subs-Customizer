@@ -204,8 +204,10 @@ class DatabaseManager:
 
     # PRAGMA user_version of the file index. 1 = adds the "restored" and
     # "foreign" statuses (additive: older builds read unknown statuses as
-    # "indexed" and may restyle restored files after a downgrade).
-    SCHEMA_VERSION = 1
+    # "indexed" and may restyle restored files after a downgrade). 2 = adds the
+    # "unsupported" status and its skipped_font column (additive: an older build
+    # just checks those files again, as it always did).
+    SCHEMA_VERSION = 2
 
     @staticmethod
     def _init_schema() -> None:
@@ -226,12 +228,14 @@ class DatabaseManager:
                     logger.info("Schema mismatch, dropping 'monitored_files' table")
                     cursor.execute("DROP TABLE monitored_files")
                     exists = False
-                elif "content_hash" not in columns:
-                    # Additive, nullable migration — preserves existing rows.
-                    logger.info("Adding 'content_hash' column to 'monitored_files'")
-                    cursor.execute(
-                        "ALTER TABLE monitored_files ADD COLUMN content_hash TEXT"
-                    )
+                else:
+                    # Additive, nullable migrations — preserve existing rows.
+                    for column in ("content_hash", "skipped_font"):
+                        if column not in columns:
+                            logger.info(f"Adding '{column}' column to 'monitored_files'")
+                            cursor.execute(
+                                f"ALTER TABLE monitored_files ADD COLUMN {column} TEXT"
+                            )
 
             if not exists:
                 cursor.execute("""
@@ -240,7 +244,8 @@ class DatabaseManager:
                         file_path TEXT UNIQUE,
                         last_modified REAL,
                         status TEXT,
-                        content_hash TEXT
+                        content_hash TEXT,
+                        skipped_font TEXT
                     )
                 """)
                 logger.info("Created 'monitored_files' table")
@@ -384,6 +389,20 @@ class DatabaseManager:
         return True
 
     @staticmethod
+    def mark_unsupported(file_path: Path, last_modified: float, font: str) -> bool:
+        """Record that `file_path` was left untouched because `font` can't
+        render it, at the mtime it had when it was read (a file replaced since
+        then doesn't match, so it is checked again)."""
+        with get_db_connection() as conn:
+            conn.cursor().execute(
+                "INSERT OR REPLACE INTO monitored_files "
+                "(file_path, last_modified, status, skipped_font) "
+                "VALUES (?, ?, ?, ?)",
+                (str(file_path), last_modified, FileStatus.UNSUPPORTED.value, font),
+            )
+        return True
+
+    @staticmethod
     def update_file_timestamp(
         file_path: str,
         last_modified: float,
@@ -438,7 +457,7 @@ class DatabaseManager:
         with get_db_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
-                "SELECT file_path, last_modified, status, content_hash "
+                "SELECT file_path, last_modified, status, content_hash, skipped_font "
                 "FROM monitored_files"
             )
             rows = cursor.fetchall()
@@ -448,6 +467,7 @@ class DatabaseManager:
                 "last_modified": row[1],
                 "status": row[2],
                 "content_hash": row[3],
+                "skipped_font": row[4],
             }
             for row in rows
         }

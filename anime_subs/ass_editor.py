@@ -1439,6 +1439,12 @@ class FileProcessor:
         if FileProcessor._font_cant_render_file(
             font_name, new_lines, file_path, skip_styles=skip_styles
         ):
+            # Remember it with the font, so Watch doesn't re-read it on every
+            # start (#9). The mtime is the one read, not a fresh stat.
+            try:
+                DatabaseManager.mark_unsupported(file_path, st0.st_mtime, font_name)
+            except Exception as e:  # noqa: BLE001
+                logger.debug(f"Could not record {file_path.name}: {e}")
             return False
 
         if not FileProcessor._prepare_backup(file_path, raw, signature):
